@@ -16,6 +16,17 @@ Homie G2 answers questions using the model’s own knowledge and reasoning. With
 
 The assistant can’t currently control a browser, sign in to websites, or take actions on your behalf. It can look up a restaurant’s hours and draft an email asking for a reservation, but it can’t send the email or book the table.
 
+### Find nearby places and identify landmarks
+
+One **Location** setting covers both kinds of questions.
+
+- “What’s the name of the Turkish döner kebab restaurant near me on Lincoln?” The phone can look up your city and search Apple Maps for nearby businesses. Include any street or neighborhood clues you know.
+- “I’m looking east at a large gray building about three miles away. What could it be?” Include your compass direction and estimated distance so the phone can search that area. The glasses can’t see the building or tell which way you’re looking. Treat the answer as a possible match.
+
+Tap **Location: Off → Enable**. Allow location access with **Precise Location** on. For locked use, tap **Location: On → Request Always access** or select **Always** under **Settings → Privacy & Security → Location Services → Homie G2**. Background use depends on iOS and Bluetooth.
+
+**Location is off by default**, including after an upgrade from the Landmarks setting. When enabled, the model can request a single fresh location fix for a relevant question. The glasses show **Checking map**. Apple receives location and search queries. Homie G2 sends your **precise latitude and longitude**, accuracy, available locality and map matches to OpenAI in a second API request. This may incur additional charges. The app doesn’t continuously track you. Location details included in answers can appear in saved chats and later prompts. Turn off **Location** to disable both tools. **Web access** controls web search separately.
+
 ## What you need
 
 - Even G2 glasses, a paired R1 ring for voice controls, and access to the [Even enterprise licensing portal](https://hub.evenrealities.com/docs/enterprise/licenses).

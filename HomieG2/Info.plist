@@ -28,6 +28,10 @@
 	<string>1</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>For location questions, send your precise position to OpenAI and use Apple Maps for nearby places and landmarks.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>For location questions while locked, send your precise position to OpenAI and use Apple Maps for nearby places and landmarks.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Homie G2 uses Bluetooth to show answers on your glasses and respond to ring gestures.</string>
 	<key>UIApplicationSceneManifest</key>
@@ -50,6 +54,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>
+		<string>location</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict/>

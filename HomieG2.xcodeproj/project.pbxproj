@@ -6,6 +6,7 @@
 	objects = {
 /* Begin PBXBuildFile section */
 		A10000000000000000000008 = {isa = PBXBuildFile; fileRef = A20000000000000000000008; };
+		A10000000000000000000011 = {isa = PBXBuildFile; fileRef = A20000000000000000000011; };
 		A10000000000000000000007 = {isa = PBXBuildFile; fileRef = A20000000000000000000007; };
 		A10000000000000000000005 = {isa = PBXBuildFile; fileRef = A20000000000000000000005; };
 		A10000000000000000000009 = {isa = PBXBuildFile; fileRef = A20000000000000000000009; };
@@ -16,6 +17,7 @@
 /* Begin PBXFileReference section */
         A20000000000000000000010 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
 		A20000000000000000000008 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Chats.swift; sourceTree = "<group>"; };
+		A20000000000000000000011 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Landmarks.swift; sourceTree = "<group>"; };
 		A20000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Assistant.swift; sourceTree = "<group>"; };
 		A20000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = folder; path = Licenses; sourceTree = "<group>"; };
 		A20000000000000000000009 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -29,7 +31,7 @@
 /* End PBXFrameworksBuildPhase section */
 /* Begin PBXGroup section */
 		A40000000000000000000001 = {isa = PBXGroup; children = (A40000000000000000000002 /* HomieG2 */, A40000000000000000000003 /* Products */, ); sourceTree = "<group>"; };
-		A40000000000000000000002 /* HomieG2 */ = {isa = PBXGroup; children = (A20000000000000000000010, A20000000000000000000009, A20000000000000000000005, A20000000000000000000007, A20000000000000000000008, A20000000000000000000001 /* AppDelegate.swift */, A20000000000000000000002 /* GlassesViewController.swift */, A20000000000000000000003 /* Info.plist */, ); path = HomieG2; sourceTree = "<group>"; };
+		A40000000000000000000002 /* HomieG2 */ = {isa = PBXGroup; children = (A20000000000000000000010, A20000000000000000000009, A20000000000000000000005, A20000000000000000000007, A20000000000000000000008, A20000000000000000000011, A20000000000000000000001 /* AppDelegate.swift */, A20000000000000000000002 /* GlassesViewController.swift */, A20000000000000000000003 /* Info.plist */, ); path = HomieG2; sourceTree = "<group>"; };
 		A40000000000000000000003 /* Products */ = {isa = PBXGroup; children = (A20000000000000000000004 /* HomieG2.app */, ); name = Products; sourceTree = "<group>"; };
 /* End PBXGroup section */
 /* Begin PBXNativeTarget section */
@@ -42,7 +44,7 @@
 		A60000000000000000000002 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000009, A10000000000000000000005, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 /* Begin PBXSourcesBuildPhase section */
-		A60000000000000000000001 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000007, A10000000000000000000008, A10000000000000000000001 /* AppDelegate.swift in Sources */, A10000000000000000000002 /* GlassesViewController.swift in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
+		A60000000000000000000001 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000007, A10000000000000000000008, A10000000000000000000011, A10000000000000000000001 /* AppDelegate.swift in Sources */, A10000000000000000000002 /* GlassesViewController.swift in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 /* Begin XCBuildConfiguration section */
 		B10000000000000000000001 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; DEBUG_INFORMATION_FORMAT = dwarf; ENABLE_TESTABILITY = YES; GCC_C_LANGUAGE_STANDARD = gnu17; GCC_OPTIMIZATION_LEVEL = 0; GCC_PREPROCESSOR_DEFINITIONS = ("DEBUG=1", "$(inherited)", ); IPHONEOS_DEPLOYMENT_TARGET = 15.0; ONLY_ACTIVE_ARCH = YES; SDKROOT = iphoneos; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; name = Debug; };

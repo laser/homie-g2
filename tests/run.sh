@@ -4,10 +4,10 @@ cd "$(dirname "$0")/.."
 mkdir -p .build
 work=$(mktemp -d .build/tests.XXXXXX)
 trap 'rm -rf "$work"' EXIT
-for test in chatTests direct; do
-    swiftc HomieG2/Assistant.swift HomieG2/Chats.swift "tests/$test.swift" -o "$work/$test"
+for test in chatTests direct landmarkTests; do
+    swiftc HomieG2/Assistant.swift HomieG2/Chats.swift HomieG2/Landmarks.swift "tests/$test.swift" -o "$work/$test"
     "$work/$test"
 done
 cp tests/reader.swift "$work/main.swift"
-swiftc HomieG2/Assistant.swift HomieG2/Chats.swift "$work/main.swift" -o "$work/reader"
+swiftc HomieG2/Assistant.swift HomieG2/Chats.swift HomieG2/Landmarks.swift "$work/main.swift" -o "$work/reader"
 "$work/reader"

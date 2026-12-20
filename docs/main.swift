@@ -1,5 +1,5 @@
 // From the repository root on macOS:
-// swiftc HomieG2/{Assistant,Chats}.swift docs/main.swift -o /tmp/homie-demo && /tmp/homie-demo
+// swiftc HomieG2/{Assistant,Chats,Landmarks}.swift docs/main.swift -o /tmp/homie-demo && /tmp/homie-demo
 import AppKit
 import ImageIO
 

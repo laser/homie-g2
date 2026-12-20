@@ -1,5 +1,6 @@
 // Adapted from Even Realities Enterprise SDK example for Homie G2. See SDK-LICENSE and SDK-NOTICE.
 import UIKit
+import CoreLocation
 import CoreBluetooth
 import UniformTypeIdentifiers
 import EvenDevicesSDK
@@ -35,6 +36,8 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
     private var micTask: UIBackgroundTaskIdentifier = .invalid
     private lazy var gptButton = button("Enable GPT", #selector(toggleGPT))
     private var inference = InferenceSettings.load()
+    private let locationLookup = LocationLookup()
+    private lazy var locationButton = button("Location", #selector(editLocation))
     private let webButton = UIButton(type: .system)
     private lazy var sourcesButton = button("Sources", #selector(showSources))
     private let effortButton = UIButton(type: .system)
@@ -133,8 +136,11 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
         let model = UILabel()
         model.font = .preferredFont(forTextStyle: .headline)
         model.text = "GPT-6.3 Astra"
-        let info = UIStackView(arrangedSubviews: [model, sourcesButton])
+        let info = UIStackView(arrangedSubviews: [model, locationButton, sourcesButton])
+        info.spacing = 8
         stack.addArrangedSubview(info)
+        locationLookup.changed = { [weak self] in self?.refreshLocation() }
+        refreshLocation()
         let selectors = UIStackView(arrangedSubviews: [effortButton, webButton])
         selectors.distribution = .fillEqually
         selectors.spacing = 8
@@ -477,6 +483,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
     }
 
     @objc private func resumed() {
+        refreshLocation()
         guard let since = backgroundSince else { return }
         backgroundSince = nil
         checkIdle()
@@ -588,6 +595,37 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
         append("Settings saved for the next question.")
     }
 
+    private func refreshLocation() {
+        let value = locationLookup.allowed ? "On" : (locationLookup.enabled ? "Check" : "Off")
+        locationButton.setTitle("Location: " + value, for: .normal)
+    }
+
+    @objc private func editLocation() {
+        let alert = UIAlertController(title: "Location access",
+            message: "For location questions, the model can request your precise latitude and longitude. Homie G2 sends them to OpenAI with your city and map matches. Apple receives location and place queries. No continuous tracking. An extra API call may apply. For locked use, choose Always in Settings.",
+            preferredStyle: .alert)
+        if locationLookup.enabled {
+            alert.addAction(UIAlertAction(title: "Turn off", style: .default) { [weak self] _ in
+                self?.locationLookup.enable(false)
+            })
+        }
+        if !locationLookup.enabled || locationLookup.permission == .notDetermined {
+            alert.addAction(UIAlertAction(title: "Enable", style: .default) { [weak self] _ in
+                self?.locationLookup.enable(true)
+            })
+        }
+        if locationLookup.allowed && locationLookup.permission == .authorizedWhenInUse {
+            alert.addAction(UIAlertAction(title: "Request Always access", style: .default) { [weak self] _ in
+                self?.locationLookup.requestBackground()
+            })
+        }
+        alert.addAction(UIAlertAction(title: "iPhone Settings", style: .default) { _ in
+            UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+        })
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        present(alert, animated: true)
+    }
+
     @objc private func editKey() { promptKey(enable: false) }
 
     private func promptKey(enable: Bool) {
@@ -633,8 +671,23 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
     private func submitQuestion() {
         let epoch = micEpoch
         display("Thinking")
+        var lookup: OpenAIClient.Lookup?
+        append(locationLookup.allowed ? "Location tools available" : "Location tools unavailable")
+        if locationLookup.allowed {
+            lookup = { [weak self] query in
+                guard let self, self.micEpoch == epoch else { throw CancellationError() }
+                switch query {
+                case .location: self.append("Current location requested")
+                case .landmark: self.append("Directional landmark requested")
+                }
+                self.display("Checking map")
+                let matches = try await self.locationLookup.search(query)
+                self.append("Location lookup completed")
+                return matches
+            }
+        }
         request = OpenAIClient.shared.request(audio: audio, history: chats.current?.turns ?? [], settings: inference,
-            searching: { [weak self] in
+            lookup: lookup, searching: { [weak self] in
                 guard let self, self.micEpoch == epoch else { return }
                 self.append("Web search started")
                 self.display("Searching")
