@@ -1,0 +1,6 @@
+// Override these settings in the ignored Local.xcconfig next to this file.
+PRODUCT_BUNDLE_IDENTIFIER = com.example.HomieG2
+G2_SERIAL =
+G2_RIGHT_NAME =
+R1_NAME =
+#include? "Local.xcconfig"

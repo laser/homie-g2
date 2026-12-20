@@ -1,0 +1,10 @@
+// Use the exact app ID and serial registered in the Even portal.
+PRODUCT_BUNDLE_IDENTIFIER = com.example.HomieG2
+G2_SERIAL =
+
+// Optional exact names from iPhone Settings > Bluetooth.
+G2_RIGHT_NAME =
+R1_NAME =
+
+// Optionally set your Apple team ID here instead of editing the project.
+// DEVELOPMENT_TEAM =

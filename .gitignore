@@ -1,0 +1,47 @@
+# Personal signing, hardware, and license configuration
+Local.xcconfig
+*.licenses.json
+G2Link/Licenses/*
+!G2Link/Licenses/.gitkeep
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.p8
+*.cer
+*.key
+*.pem
+.env
+.env.*
+!.env.example
+G2Link/RelayConfig.swift
+.g2link/
+
+# Recordings, chat exports and diagnostic output
+*.pcm
+*.wav
+*.m4a
+chats.json
+*.log
+*.xcresult
+*.crash
+*.ips
+
+# Xcode, SwiftPM and build products
+.build/
+.swiftpm/
+DerivedData/
+build/
+xcuserdata/
+*.xcuserstate
+*.xcarchive
+*.ipa
+*.app
+*.dSYM
+*.dSYM.zip
+*.xcodeproj/project.xcworkspace/contents.xcworkspacedata
+
+# Local tools and macOS
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
