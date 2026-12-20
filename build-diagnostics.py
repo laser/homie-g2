@@ -31,17 +31,17 @@ for old, new in changes:
     if text.count(old) != 1:
         raise RuntimeError("Unexpected SDK source")
     text = text.replace(old, new)
-source.write_text("// G2Link diagnostic build: trace Even Hub write and response metadata.\n" + text)
-project = work / "G2Link.xcodeproj"
+source.write_text("// HomieG2 diagnostic build: trace Even Hub write and response metadata.\n" + text)
+project = work / "HomieG2.xcodeproj"
 shutil.copytree(root / project.name, project, dirs_exist_ok=True, ignore=shutil.ignore_patterns("project.xcworkspace", "xcuserdata"))
-app = work / "G2Link"
+app = work / "HomieG2"
 if not app.exists():
-    app.symlink_to(root / "G2Link", target_is_directory=True)
+    app.symlink_to(root / "HomieG2", target_is_directory=True)
 pbx = project / "project.pbxproj"
 text = pbx.read_text().replace("XCRemoteSwiftPackageReference", "XCLocalSwiftPackageReference")
 text, count = re.subn(r'repositoryURL = .*?requirement = \{.*?\};', 'relativePath = EvenDevicesSDK;', text)
 if count != 1:
     raise RuntimeError("Unexpected package reference")
 pbx.write_text(text)
-subprocess.run(["xcodebuild", "-project", str(project), "-scheme", "G2Link", "-configuration", "Debug",
+subprocess.run(["xcodebuild", "-project", str(project), "-scheme", "HomieG2", "-configuration", "Debug",
                 "-destination", "generic/platform=iOS", "-derivedDataPath", str(work / "DerivedData"), "build"], check=True)

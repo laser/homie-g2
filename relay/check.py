@@ -1,7 +1,7 @@
 """Check the authenticated relay. Optional PCM path sends one API request."""
 import json, urllib.request, urllib.error, ssl, base64, sys
 from pathlib import Path
-base=Path.home()/'.config/g2link'
+base=Path.home()/'.config/homie-g2'
 host=(base/'ip').read_text().strip()
 token=(base/'token').read_text().strip()
 path='/health'

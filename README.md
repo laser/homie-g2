@@ -1,6 +1,6 @@
 # Homie G2
 
-<img src="G2Link/Assets.xcassets/AppIcon.appiconset/G2Link.png" width="104" alt="Homie G2 app icon">
+<img src="HomieG2/Assets.xcassets/AppIcon.appiconset/HomieG2.png" width="104" alt="Homie G2 app icon">
 
 Hold the Even R1 ring to ask a question, release to send it, and read the answer on Even G2 glasses. Homie G2 is a personal iPhone app with saved conversations, optional web search, and a quiet clock. The iPhone sends audio directly to OpenAI. Once installed, it works over Wi-Fi or cellular without a Mac nearby.
 
@@ -14,6 +14,8 @@ Hold the Even R1 ring to ask a question, release to send it, and read the answer
 
 ## Install on your iPhone
 
+**Updating an earlier checkout?** Git leaves ignored files in the old source folder. Move your private `Local.xcconfig` and license export into `HomieG2/` and `HomieG2/Licenses/` respectively. Keep your existing team and bundle ID. Skip the template copy if you already have local settings.
+
 ### 1. Download the project
 
 Run these commands in Terminal on the Mac.
@@ -21,16 +23,16 @@ Run these commands in Terminal on the Mac.
 ```sh
 git clone https://github.com/laser/homie-g2.git
 cd homie-g2
-cp G2Link/Local.xcconfig.example G2Link/Local.xcconfig
-open G2Link.xcodeproj
+cp HomieG2/Local.xcconfig.example HomieG2/Local.xcconfig
+open HomieG2.xcodeproj
 ```
 
-The Xcode project, target, and scheme retain the internal name **G2Link**. The installed app is **Homie G2**. Let Swift Package Manager resolve [EvenDevicesSDK 0.1.0-beta.17](https://github.com/even-realities/enterprise_sdk/blob/0.1.0-beta.17/docs/enterprise/enterprise-ios-sdk.md).
+Let Swift Package Manager resolve [EvenDevicesSDK 0.1.0-beta.17](https://github.com/even-realities/enterprise_sdk/blob/0.1.0-beta.17/docs/enterprise/enterprise-ios-sdk.md).
 
 ### 2. Set up signing and obtain the matching license
 
-1. In Xcode, open **Settings → Accounts** and add your Apple Account. Select the blue **G2Link** project, then **Targets → G2Link → Signing & Capabilities**. Keep automatic signing enabled and choose your team. A Personal Team can be used for personal device testing.
-2. Choose a unique reverse-domain bundle ID that your team can sign. If you already have an Even license, use its exact app ID and the corresponding signing team. Edit **G2Link/Local.xcconfig** in a text editor. This file is ignored by Git. Replace both example values below.
+1. In Xcode, open **Settings → Accounts** and add your Apple Account. Select the blue **HomieG2** project, then **Targets → HomieG2 → Signing & Capabilities**. Keep automatic signing enabled and choose your team. A Personal Team can be used for personal device testing.
+2. Choose a unique reverse-domain bundle ID that your team can sign. If you already have an Even license, use its exact app ID and the corresponding signing team. Edit **HomieG2/Local.xcconfig** in a text editor. This file is ignored by Git. Replace both example values below.
 
    ```xcconfig
    PRODUCT_BUNDLE_IDENTIFIER = com.example.HomieG2
@@ -38,12 +40,12 @@ The Xcode project, target, and scheme retain the internal name **G2Link**. The i
    ```
 
 3. Find the 14-character serial on the glasses box or in the Even app under **My devices → Glasses info**. Verify the bundle ID shown in Xcode matches your local file. Resolve any signing conflicts before registering the ID with Even. To keep team settings out of the Xcode project, you can set `DEVELOPMENT_TEAM` in the local file instead of choosing it in Xcode.
-4. In [Devices and licenses](https://hub.evenrealities.com/docs/enterprise/licenses), register the serial against that app ID and download the license export. Copy the original **`<app ID>.licenses.json`** into **`G2Link/Licenses/`** using Finder. For the example above, the path is `G2Link/Licenses/com.example.HomieG2.licenses.json`. Keep the filename and contents unchanged. Xcode copies this folder into the app. Keep only the intended export there and never share a build containing private licenses.
+4. In [Devices and licenses](https://hub.evenrealities.com/docs/enterprise/licenses), register the serial against that app ID and download the license export. Copy the original **`<app ID>.licenses.json`** into **`HomieG2/Licenses/`** using Finder. For the example above, the path is `HomieG2/Licenses/com.example.HomieG2.licenses.json`. Keep the filename and contents unchanged. Xcode copies this folder into the app. Keep only the intended export there and never share a build containing private licenses.
 5. Optional: set `G2_RIGHT_NAME` and `R1_NAME` to the exact device names in **Settings → Bluetooth**. The first helps match an already-connected right temple during setup. The second enables an optional battery check. Leave them blank if unsure.
 
 ### 3. Run the app on the phone
 
-1. Connect the unlocked iPhone to the Mac, accept the trust prompts, and allow Xcode to finish pairing. Select **G2Link** as the scheme and your **iPhone** as the run destination.
+1. Connect the unlocked iPhone to the Mac, accept the trust prompts, and allow Xcode to finish pairing. Select **HomieG2** as the scheme and your **iPhone** as the run destination.
 2. If prompted, enable [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) under **Settings → Privacy & Security → Developer Mode**. Restart and confirm on the phone. This setting may appear only after pairing with Xcode.
 3. Choose **Product → Run** (⌘R). If iOS asks you to trust the developer, follow its instructions under **Settings → General → VPN & Device Management**, then run again.
 4. Once installed, stop the Xcode run and launch **Homie G2** from the iPhone Home Screen. You can disconnect the cable.
@@ -95,7 +97,7 @@ After one idle minute, **Quiet** shows a small 12-hour clock. Tap or double-tap 
 
 Run `./tests/run.sh` on macOS with the Xcode command-line tools. The offline tests cover request formatting, web modes, citations, settings migration, chats, paging, and Quiet. They do not require a license or API key.
 
-- `build-diagnostics.py` builds a separate debug project with SDK transport logging. First resolve the pinned dependency with `xcodebuild -resolvePackageDependencies -project G2Link.xcodeproj -scheme G2Link -derivedDataPath .build/iOS`. Configure signing in the local file before running the script.
+- `build-diagnostics.py` builds a separate debug project with SDK transport logging. First resolve the pinned dependency with `xcodebuild -resolvePackageDependencies -project HomieG2.xcodeproj -scheme HomieG2 -derivedDataPath .build/iOS`. Configure signing in the local file before running the script.
 - `g2.py` is a separate macOS USB charging-case diagnostic for B200 cases. Disconnect other CH340 adapters first. Opening the serial port can briefly interrupt charging.
 - `relay/` is an earlier Mac relay prototype. The iPhone app does not use it. Its offline tests run with `node --test relay/test.mjs`.
 

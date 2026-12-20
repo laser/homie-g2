@@ -1,10 +1,19 @@
 import Foundation
 import Security
 
+// Keep the original on-device storage namespace so updates can read existing
+// Keychain items, inference settings and the local-only preference.
+enum AppStorageKeys {
+    private static let namespace = "g2link"
+    static let localOnly = namespace + ".localOnly"
+    static let inference = namespace + ".inference"
+    static let service = (Bundle.main.bundleIdentifier ?? "HomieG2") + "." + namespace + ".openai"
+}
+
 enum DeviceKey {
     private static let query: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "HomieG2") + ".g2link.openai",
+        kSecAttrService as String: AppStorageKeys.service,
         kSecAttrAccount as String: "responses"
     ]
 
@@ -45,7 +54,7 @@ struct InferenceSettings: Codable, Equatable {
     var web: Web? = nil
     var webMode: Web { web ?? .auto }
     var effort: Effort = .low
-    private static let key = "g2link.inference"
+    private static let key = AppStorageKeys.inference
     static func load(from defaults: UserDefaults = .standard) -> Self {
         guard let data = defaults.data(forKey: key),
               let value = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }

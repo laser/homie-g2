@@ -4,7 +4,7 @@ import {homedir} from 'node:os';
 import {timingSafeEqual} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 
-const read = name => readFileSync(homedir()+'/.config/g2link/'+name,'utf8').trim();
+const read = name => readFileSync(homedir()+'/.config/homie-g2/'+name,'utf8').trim();
 function key() {
   try {return process.env.OPENAI_API_KEY || read('openai.key')} catch {return ''}
 }
@@ -60,5 +60,5 @@ export function handler(token, getKey=key, infer=ask) {
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   const host=read('ip');
   https.createServer({cert:read('server.pem'),key:read('server.key'),requestTimeout:30000},handler(read('token')))
-    .listen(8743,host,()=>console.log('G2Link HTTPS ready on '+host+':8743'));
+    .listen(8743,host,()=>console.log('Homie G2 HTTPS ready on '+host+':8743'));
 }

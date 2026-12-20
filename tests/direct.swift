@@ -24,7 +24,7 @@ import Foundation
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         precondition(InferenceSettings.load(from: defaults) == InferenceSettings())
-        defaults.set(Data(#"{"model":"gpt-audio-1.5","effort":"high"}"#.utf8), forKey: "g2link.inference")
+        defaults.set(Data(#"{"model":"gpt-audio-1.5","effort":"high"}"#.utf8), forKey: AppStorageKeys.inference)
         let migrated = InferenceSettings.load(from: defaults)
         precondition(migrated.effort == .high && migrated.webMode == .auto)
         for mode in InferenceSettings.Web.allCases {

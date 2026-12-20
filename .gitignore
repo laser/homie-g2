@@ -1,8 +1,8 @@
 # Personal signing, hardware, and license configuration
 Local.xcconfig
 *.licenses.json
-G2Link/Licenses/*
-!G2Link/Licenses/.gitkeep
+HomieG2/Licenses/*
+!HomieG2/Licenses/.gitkeep
 *.mobileprovision
 *.provisionprofile
 *.p12
@@ -13,8 +13,8 @@ G2Link/Licenses/*
 .env
 .env.*
 !.env.example
-G2Link/RelayConfig.swift
-.g2link/
+RelayConfig.swift
+.homie-g2/
 
 # Recordings, chat exports and diagnostic output
 *.pcm

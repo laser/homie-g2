@@ -11,7 +11,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
     private var pendingRight: (serial: String, id: UUID)?
     private lazy var connectButton = button("Connect selected SN", #selector(connectSelected))
     private let displayTest = ProcessInfo.processInfo.arguments.contains("--display-test")
-    private let localOnlyKey = "g2link.localOnly"
+    private let localOnlyKey = AppStorageKeys.localOnly
     private var reconnectOnLaunch = false
     private var openOnReady = false
     private var startupRetry = false
@@ -237,7 +237,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
             batteries.stop()
             pageActive = false
             candidates.removeAll()
-            sdk = EvenDevicesG2SDK(namespace: "g2-link", licenseBundle: bundle,
+            sdk = EvenDevicesG2SDK(namespace: "homie-g2", licenseBundle: bundle,
                 autoReconnect: false,
                 onEvent: { [weak self] event in
                     guard let self, self.ownerEpoch == epoch else { return }
