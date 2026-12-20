@@ -16,6 +16,12 @@ Hold the Even R1 ring to ask a question, release to send it, and read the answer
 - A Mac with [Xcode](https://developer.apple.com/xcode/) compatible with your iPhone's iOS version, an Apple Account, and a cable for initial pairing. The project targets iOS 15 or later. A physical iPhone is required for Bluetooth testing.
 - An [OpenAI API key](https://platform.openai.com/api-keys) with Responses write permission, access to GPT-6.3 Astra, and available API billing or credits. Requests and web searches may incur charges. Keep the key on the phone.
 
+## Supported models
+
+Homie G2 currently supports **GPT-6.3 Astra** (`gpt-6.3-astra`) only. The iPhone sends your spoken question directly to Astra through the OpenAI Responses API. The same request returns both the transcript and the answer.
+
+The iPhone app displays the model name. You can adjust **Reasoning effort** (Low, Medium, High, Extra high, or Max) and **Web access** without switching models. If your API project lacks access to Astra, Homie G2 has no fallback model.
+
 ## Install on your iPhone
 
 **Updating an earlier checkout?** Git leaves ignored files in the old source folder. Move your private `Local.xcconfig` and license export into `HomieG2/` and `HomieG2/Licenses/` respectively. Keep your existing team and bundle ID. Skip the template copy if you already have local settings.
