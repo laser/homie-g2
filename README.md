@@ -10,6 +10,12 @@ Hold the Even R1 ring to ask a question, release to send it, and read the answer
 
 **Homie G2 is not on the App Store.** Build and sign it on a Mac with Xcode, then run it on your own iPhone. **Check your Even enterprise access first.** The app needs an Even license for your exact glasses serial number and iOS bundle ID. A clone alone cannot authorize the glasses.
 
+## What the assistant can and can’t do
+
+Homie G2 answers questions using the model’s own knowledge and reasoning. With **Web access** enabled, it can also search the public web for current information and cite sources.
+
+The assistant can’t currently control a browser, sign in to websites, or take actions on your behalf. It can look up a restaurant’s hours and draft an email asking for a reservation, but it can’t send the email or book the table.
+
 ## What you need
 
 - Even G2 glasses, a paired R1 ring for voice controls, and access to the [Even enterprise licensing portal](https://hub.evenrealities.com/docs/enterprise/licenses).
