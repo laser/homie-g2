@@ -4,6 +4,10 @@
 
 Hold the Even R1 ring to ask a question, release to send it, and read the answer on Even G2 glasses. Homie G2 is a personal iPhone app with saved conversations, optional web search, and a quiet clock. The iPhone sends audio directly to OpenAI. Once installed, it works over Wi-Fi or cellular without a Mac nearby.
 
+![Simulated view of Big Ben through Even G2 glasses. Hold the ring to ask “Who built Big Ben, and when?” Release to send, tap through two answer pages, then double-tap to return Home.](docs/big-ben.gif)
+
+*Simulated glasses view over an AI-generated London scene. The green text uses Homie G2’s Home and answer formatting. The caption strip shows what you say and do. The wearer names the landmark aloud. The app has no camera input.*
+
 **Homie G2 is not on the App Store.** Build and sign it on a Mac with Xcode, then run it on your own iPhone. **Check your Even enterprise access first.** The app needs an Even license for your exact glasses serial number and iOS bundle ID. A clone alone cannot authorize the glasses.
 
 ## What you need
