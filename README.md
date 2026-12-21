@@ -4,7 +4,7 @@
 
 Hold the Even R1 ring to ask a question, release to send it, and read the answer on Even G2 glasses. Homie G2 is a personal iPhone app with saved conversations, optional web search, and a quiet clock. The iPhone sends audio directly to OpenAI. Once installed, it works over Wi-Fi or cellular without a Mac nearby.
 
-![Simulated view of Big Ben through Even G2 glasses. Hold the ring to ask “Who built Big Ben, and when?” Release to send, tap through two answer pages, then double-tap to return Home.](docs/big-ben.gif)
+![Simulated view of Big Ben through Even G2 glasses. Hold the ring to ask “Who built Big Ben, and when?” Release to send, swipe down to read the next page, then double-tap to return Home.](docs/big-ben.gif)
 
 *Simulated glasses view over an AI-generated London scene. The green text uses Homie G2’s Home and answer formatting. The caption strip shows what you say and do. The wearer names the landmark aloud. The app has no camera input.*
 
@@ -84,7 +84,7 @@ Let Swift Package Manager resolve [EvenDevicesSDK 0.1.0-beta.17](https://github.
 1. Close the official Even app, put on the glasses and ring, and turn on Bluetooth. In Homie G2, tap **Initialize SDK** if needed and allow Bluetooth. The app scans for the two temples.
 2. Tap **Connect selected SN** when both appear. If only the right-side name is offered for confirmation, check it against iOS Bluetooth settings first. Wait for **Both temples authorized**.
 3. Tap **Enable GPT**, paste your own restricted API key in the masked field, and tap **Save and enable**. Use **API key** to replace or remove it later. Removing it from the phone does not revoke it on the API platform.
-4. On **Home**, hold the ring until **Listening** appears. Ask a short question and release within 15 seconds. **Thinking** or **Searching** appears before the answer. For a local test without uploading audio, leave GPT disabled and tap **Open on G2**.
+4. On **Home**, hold the ring until **Listening** appears. Ask your question and release to send. The app records up to 90 seconds, shows a warning with 10 seconds left, and keeps the captured audio in memory until release if you reach the limit. iOS may shorten background recording time. **Thinking** or **Searching** appears before the answer. For a local test without uploading audio, leave GPT disabled and tap **Open on G2**.
 
 After setup, launching with a saved key attempts to reconnect and open Home. **Disable GPT** keeps local mode selected across launches until you enable it again.
 
@@ -93,20 +93,24 @@ After setup, launching with a saved key attempts to reconnect and open Home. **D
 | Gesture | Home | In a chat |
 | --- | --- | --- |
 | Slide up or down | Highlight previous or next chat | Previous or next page |
-| Tap | Resume the highlighted chat | Next page |
+| Tap | Resume the highlighted chat | No action |
 | Double-tap | Enter Quiet | Return Home and cancel any pending request |
 | Hold and release | Start a new chat | Ask a follow-up |
 
-Pages wrap in both directions. A chat is saved after its first answer. **Chats** on the phone lets you switch chats or delete the selected chat.
+Each chat numbers messages in order. A blank line separates **(1) You** from **(2) Bot**, and so on. A new answer opens on the page containing its first line. Slide up or down to move one page at a time, up to five lines per page. Pages stop at either end. Homie G2 saves your reading position and appends new exchanges without changing earlier ones. **Chats** on the phone lets you switch chats or delete the selected chat.
 
 After one idle minute, **Quiet** shows a small 12-hour clock. Tap or double-tap to return to the previous screen. Holds and slides are ignored while quiet. Battery percentages appear only if a device reports them over the standard Bluetooth Battery Service. The tested hardware did not provide these readings.
+
+## Display position
+
+With Homie G2 open on the glasses, tap **Position** on the iPhone. The outline on the glasses marks the area used for Home, recording status and chats. Move it with the arrows or tap **Center** to reset. Changes save automatically. Tap **Done** to remove the border. The Quiet clock and battery indicators stay in place.
 
 ## Settings and privacy
 
 - **Reasoning effort** and **Web access** apply to the next question across chats. They default to Low and Auto. Off omits the web tool, Auto lets Astra decide, and Always requests a search every time. Select **Sources** for links in the selected chat. Web search has no access to your Safari sign-ins.
 - The phone sends the recording and up to four recent question-answer pairs from the selected chat to OpenAI with `store: false`. The app does not save recordings. It stores chat text, citations and reading positions in protected local files excluded from backups. Titles and transcriptions are model-generated and may contain errors.
 - The key is stored in device-only Keychain and becomes available after the first unlock following a restart. This is a personal build with access to your key at runtime. Use a restricted key and spending limit. Never put a key in source code or a shared build.
-- **Close on G2** stops the glasses interface and ring controls while keeping Bluetooth connected. **Disconnect** ends the connection. Locking the phone can leave ring controls active. Background operation depends on iOS and the Bluetooth connection.
+- **Close on G2** stops the glasses interface and ring controls while keeping Bluetooth connected. After an unexpected disconnect, Homie G2 tries to reconnect both temples and reopen the display if it was open. **Disconnect** stops automatic recovery. **Reconnect** starts a fresh connection and opens the display. Locking the phone can leave ring controls active. Background operation depends on iOS and the Bluetooth connection.
 
 ## Troubleshooting
 
@@ -117,12 +121,12 @@ After one idle minute, **Quiet** shows a small 12-hour clock. Tap or double-tap 
 | Only one temple appears | Close other glasses apps, check the optional right-side name, and tap **Scan / refresh candidates**. |
 | Glasses blank after reinstall | Wait about 15 seconds for the old session to expire, then tap **Open on G2**. |
 | Clock only | Tap the ring briefly to wake. Check ring position if taps register as holds. |
-| Connection lost while locked | Bring the phone and glasses together, unlock, and reopen the app. Reconnect manually if necessary. |
+| Connection lost while locked | Bring the phone and glasses together and open Homie G2 if needed. If the display stays blank, tap **Reconnect**. |
 | API access error | Check the key, Responses permission, model access, and billing on the OpenAI platform. |
 
 ## Development
 
-Run `./tests/run.sh` on macOS with the Xcode command-line tools. The offline tests cover request formatting, web modes, citations, settings migration, chats, paging, and Quiet. They do not require a license or API key.
+Run `./tests/run.sh` on macOS with the Xcode command-line tools. The offline tests cover request formatting, web modes, citations, settings migration, chat history, scrolling, recording limits, display positioning, recovery retries, and Quiet. They do not require a license or API key.
 
 - `build-diagnostics.py` builds a separate debug project with SDK transport logging. First resolve the pinned dependency with `xcodebuild -resolvePackageDependencies -project HomieG2.xcodeproj -scheme HomieG2 -derivedDataPath .build/iOS`. Configure signing in the local file before running the script.
 - `g2.py` is a separate macOS USB charging-case diagnostic for B200 cases. Disconnect other CH340 adapters first. Opening the serial port can briefly interrupt charging.

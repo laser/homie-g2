@@ -1,24 +1,26 @@
 for n in 0...70 {
     let words = (0..<n).map { String(repeating: "w", count: 21) + String($0) }
-    var r = AnswerReader(words.joined(separator: " "))
-    precondition(r.isEmpty == (n == 0))
-    precondition(r.count == (n+3)/4)
-    for i in 0..<r.count {
-        precondition(r.page == i)
-        let body = words.dropFirst(i*4).prefix(4).joined(separator: "\n")
-        precondition(r.visible == (r.count > 1 ? "\(i+1)/\(r.count)\n" : "") + body)
-        if i+1 < r.count {
-            precondition(!r.navigate("doubleClick"))
-            precondition(r.navigate("click"))
-        }
+    let text = words.joined(separator: " ")
+    var r = ChatReader(turns: [Turn(question: "", answer: text)], bookmark: 0)
+    let lines = n == 0 ? [] : GlassText.lines("(1) Bot: " + text)
+    precondition(r.isEmpty == (n == 0) && r.top == 0)
+    var pages = [String]()
+    repeat {
+        precondition(!r.navigate("click") && !r.navigate("doubleClick"))
+        precondition(r.top == pages.count * 5)
+        precondition(r.visible == lines.dropFirst(r.top).prefix(5).joined(separator: "\n"))
+        pages.append(r.visible)
+    } while r.navigate("scrollDown")
+    precondition(!r.navigate("scrollDown"))
+    for page in pages.dropLast().reversed() {
+        precondition(r.navigate("scrollUp") && r.visible == page)
     }
-    let last = r.visible
-    precondition(!r.navigate("doubleClick") && r.visible == last)
-    let multi = r.count > 1
-    precondition(r.navigate("click") == multi)
-    precondition(r.page == 0)
-    precondition(r.navigate("scrollUp") == multi)
-    precondition(r.visible == last)
-    precondition(r.navigate("scrollDown") == multi && r.page == 0)
+    precondition(r.top == 0 && !r.navigate("scrollUp"))
 }
-print("71 manual paging cases passed")
+let turns = [Turn(question: "A", answer: "B"), Turn(question: "C", answer: "D")]
+var chat = ChatReader(turns: turns, bookmark: 0)
+let first = "(1) You: A\n\n(2) Bot: B\n\n(3) You: C"
+precondition(chat.visible == first)
+precondition(chat.navigate("scrollDown") && chat.visible == "(4) Bot: D")
+precondition(chat.navigate("scrollUp") && chat.visible == first)
+print("Full-page swipes, partial final pages and message boundaries passed")

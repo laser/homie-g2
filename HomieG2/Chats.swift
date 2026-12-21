@@ -8,16 +8,42 @@ struct SourceLink: Codable {
 struct Turn: Codable {
     let question: String
     let answer: String
-    var sources: [SourceLink]? = nil
+    let sources: [SourceLink]?
+
+    init(question: String, answer: String, sources: [SourceLink]? = nil) {
+        self.question = question
+        self.answer = answer
+        self.sources = sources
+    }
 }
 
 struct Chat: Codable {
     let id: UUID
-    var title: String
-    var turns: [Turn]
-    var page: Int
+    let title: String
+    private(set) var turns: [Turn] = []
+    private var page = 0
+    private var topLine: Int?
+    private var transcriptLine: Int?
+    var pageStart: Int?
 
-    var reader: AnswerReader { AnswerReader(turns.last?.answer ?? "", page: page) }
+    init(id: UUID, title: String) {
+        self.id = id
+        self.title = title
+    }
+
+    mutating func append(_ turn: Turn) {
+        turns.append(turn)
+        page = 0
+        topLine = nil
+        transcriptLine = nil
+        pageStart = nil
+    }
+
+    var reader: ChatReader {
+        // Previous line bookmarks included the removed one-line start marker.
+        let saved = pageStart ?? transcriptLine.map { max(1, $0) - 1 }
+        return ChatReader(turns: turns, bookmark: saved, legacyLine: saved == nil ? topLine : nil, legacyPage: page)
+    }
 }
 
 struct Chats: Codable {
@@ -42,16 +68,15 @@ struct Chats: Codable {
     }
 
     mutating func record(_ turn: Turn, title: String) {
-        var chat = current ?? Chat(id: UUID(), title: title, turns: [], page: 0)
-        chat.turns.append(turn)
-        chat.page = 0
+        var chat = current ?? Chat(id: UUID(), title: title)
+        chat.append(turn)
         items.removeAll { $0.id == chat.id }
         items.insert(chat, at: 0)
         selected = chat.id
     }
 
-    mutating func bookmark(_ page: Int) {
-        if let i = items.firstIndex(where: { $0.id == selected }) { items[i].page = page }
+    mutating func bookmark(_ line: Int) {
+        if let i = items.firstIndex(where: { $0.id == selected }) { items[i].pageStart = line }
     }
 
     mutating func delete(_ id: UUID) {

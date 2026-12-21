@@ -15,22 +15,23 @@ let home = chats.home()
 chats.select(nil)
 chats.record(Turn(question: question, answer: answer), title: "Big Ben")
 var reader = chats.current!.reader
-precondition(reader.count == 2)
-let first = reader.visible
-_ = reader.navigate("click")
-let second = reader.visible
-_ = reader.navigate("click")
-precondition(reader.visible == first)
-
-let frames: [(String, String, String, Double)] = [
+var frames: [(String, String, String, Double)] = [
     (home, "HOME", "Hold the ring to ask a question", 2.5),
     ("Listening", "HOLD", "“\(question)”", 3.2),
-    ("Thinking", "RELEASE", "Send the question", 1.4),
-    (first, "TAP", "Read the next page", 5.5),
-    (second, "TAP", "Return to the first page", 5.5),
-    (reader.visible, "DOUBLE TAP", "Go home", 2.4),
-    (chats.home(), "HOME", "Tap to resume the saved chat", 3.0)
+    ("Thinking", "RELEASE", "Send the question", 1.4)
 ]
+while reader.top > 0 {
+    frames.append((reader.visible, "SLIDE UP", "Review the question", 3.0))
+    precondition(reader.navigate("scrollUp"))
+}
+precondition(reader.visible.hasPrefix("(1) You:"))
+while true {
+    let text = reader.visible
+    guard reader.navigate("scrollDown") else { break }
+    frames.append((text, "SLIDE DOWN", "Read more", 3.5))
+}
+frames.append((reader.visible, "DOUBLE TAP", "Go home", 3.5))
+frames.append((chats.home(), "HOME", "Tap to resume the saved chat", 3.0))
 let url = URL(fileURLWithPath: "docs/big-ben.gif")
 let gif = CGImageDestinationCreateWithURL(url as CFURL, "com.compuserve.gif" as CFString, frames.count, nil)!
 CGImageDestinationSetProperties(gif, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)

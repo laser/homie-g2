@@ -333,30 +333,68 @@ enum GlassText {
     }
 }
 
-struct AnswerReader {
+struct ChatReader {
     private let lines: [String]
-    private(set) var page = 0
-    private let height = 4
-
-    init(_ text: String = "", page: Int = 0) {
-        lines = GlassText.lines(text)
-        self.page = min(max(0, page), max(0, count - 1))
-    }
+    private static let height = 5
+    private let starts: [Int]
+    private var page: Int
+    var top: Int { starts[page] }
     var isEmpty: Bool { lines.isEmpty }
-    var count: Int { (lines.count + height - 1) / height }
-    var position: String { "\(page + 1)/\(count)" }
     var visible: String {
-        let body = lines.dropFirst(page * height).prefix(height).joined(separator: "\n")
-        return count > 1 ? position + "\n" + body : body
+        lines.dropFirst(top).prefix(Self.height).joined(separator: "\n")
+            .trimmingCharacters(in: .newlines)
+    }
+
+    init(turns: [Turn] = [], bookmark: Int? = nil, legacyLine: Int? = nil, legacyPage: Int = 0) {
+        var log = [String]()
+        var number = 0
+        var latestAnswer = 0
+        var oldStart = 0
+        var migrated: Int?
+        for turn in turns {
+            for (speaker, text) in [("You", turn.question), ("Bot", turn.answer)] where !text.isEmpty {
+                number += 1
+                if number > 1 { log.append("") }
+                if speaker == "Bot" { latestAnswer = log.count }
+                let prefix = "(\(number)) \(speaker): "
+                let wrapped = GlassText.lines(prefix + text)
+                // Restore the line containing the old first visible character after rewrapping.
+                if let legacyLine, migrated == nil {
+                    let old = GlassText.lines((speaker == "You" ? "You: " : "GPT: ") + text)
+                    if legacyLine <= 0 {
+                        migrated = 0
+                    } else if legacyLine < oldStart + old.count {
+                        let oldOffset = old.prefix(legacyLine - oldStart).reduce(0) { $0 + $1.count + 1 }
+                        var offset = max(0, oldOffset - 5) + prefix.count
+                        for (index, line) in wrapped.enumerated() {
+                            migrated = log.count + index
+                            if offset <= line.count { break }
+                            offset -= line.count + 1
+                        }
+                    }
+                    oldStart += old.count
+                }
+                log += wrapped
+            }
+        }
+        lines = log
+        // The original paged reader stored four-line offsets in the last answer.
+        let start = latestAnswer + min(log.count, max(0, legacyPage)) * 4
+        // Keep page breaks stable in both directions. Skip a separator at the top.
+        var offsets = [0]
+        while let last = offsets.last, last + Self.height < log.count {
+            let next = last + Self.height
+            offsets.append(log[next].isEmpty ? next + 1 : next)
+        }
+        starts = offsets
+        let target = bookmark ?? migrated ?? start
+        page = offsets.lastIndex(where: { $0 <= target }) ?? 0
     }
 
     mutating func navigate(_ action: String) -> Bool {
-        guard count > 1 else { return false }
         switch action {
-        case "click", "scrollDown":
-            page = (page + 1) % count
-        case "scrollUp":
-            page = (page + count - 1) % count
+        case "scrollDown" where page + 1 < starts.count: page += 1
+        case "scrollUp" where page > 0: page -= 1
         default: return false
         }
         return true

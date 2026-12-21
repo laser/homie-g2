@@ -14,8 +14,10 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
     private let displayTest = ProcessInfo.processInfo.arguments.contains("--display-test")
     private let localOnlyKey = AppStorageKeys.localOnly
     private var reconnectOnLaunch = false
-    private var openOnReady = false
-    private var startupRetry = false
+    private var recovery = DisplayRecovery()
+    private var pendingOpen: DispatchWorkItem?
+    private var opening = false
+    private var wantsPage: Bool { recovery.wanted }
     private var scanEpoch = 0
     private var diagnosticCentral: CBCentralManager?
     private var sawOtherPair = false
@@ -25,12 +27,10 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
     // Epoch is advanced before retiring an owner, whose callbacks can be synchronous.
     private var ownerEpoch: UInt64 = 0
     private var readyOwner: (sn: String, session: UInt64)?
-    private enum MicState { case idle, starting, listening, stopping }
+    private enum MicState { case idle, starting, listening, stopping, awaitingRelease }
     private var mic: MicState = .idle
     private var holding = false
     private var micEpoch = 0
-    private var wantsPage = false
-    private var needsRecovery = false
     private var lastHeartbeat: TimeInterval?
     private var backgroundSince: TimeInterval?
     private var micTask: UIBackgroundTaskIdentifier = .invalid
@@ -42,17 +42,17 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
     private lazy var sourcesButton = button("Sources", #selector(showSources))
     private let effortButton = UIButton(type: .system)
     private var gpt = false
-    private var audio = Data()
+    private var recording = RingRecording()
+    private var reachedLimit = false
     private var submitOnStop = false
     private var request: Task<Void, Never>?
     private var chats = Chats()
     private var chatFile: URL?
     private var atHome = true
-    private var reader = AnswerReader()
+    private var reader = ChatReader()
     private var displayRevision = 0
     private var demo = ProcessInfo.processInfo.arguments.contains("--page-test")
     private var pcmBytes = 0
-    private var hasSignal = false
     private var gestureCount = 0
     private var pageGeneration = 0
     private var queuedText: String?
@@ -60,6 +60,10 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
     private var quiet = QuietScreen()
     private var idleTimer: DispatchWorkItem?
     private var lastScreen = ""
+    private var position = DisplayPosition.load()
+    private var adjusting = false
+    private var layoutPending = false
+    private lazy var alignButton = button("Position", #selector(adjustPosition))
     private let batteries = BatteryReader()
     private var clockTimer: DispatchWorkItem?
     private var clockShown = " "
@@ -81,15 +85,17 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
             micEpoch += 1
             mic = .idle
             holding = false
+            reachedLimit = false
             request?.cancel()
             request = nil
-            audio = Data()
+            recording = RingRecording()
             submitOnStop = false
             if !quiet.active { resetReader() }
             pageGeneration += 1
             gestureCount = 0
             queuedText = nil
             sendingText = false
+            layoutPending = false
         }
     }
     private var lines: [String] = []
@@ -164,11 +170,15 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
         connectionDetails.text = "Connection: not initialized"
         stack.addArrangedSubview(connectionDetails)
         let actions = UIStackView(arrangedSubviews: [
-            displayButton, gptButton
+            displayButton, alignButton, gptButton
         ])
         actions.distribution = .fillEqually
         stack.addArrangedSubview(actions)
-        stack.addArrangedSubview(button("Disconnect", #selector(disconnect)))
+        let connectionActions = UIStackView(arrangedSubviews: [
+            button("Reconnect", #selector(reconnect)), button("Disconnect", #selector(disconnect))
+        ])
+        connectionActions.distribution = .fillEqually
+        stack.addArrangedSubview(connectionActions)
         logs.isEditable = false
         logs.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         logs.accessibilityLabel = "Native SDK event log"
@@ -178,7 +188,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
             enableGPTMode()
         }
         reconnectOnLaunch = gpt || displayTest
-        openOnReady = reconnectOnLaunch
+        if reconnectOnLaunch { recovery.open() }
 
         if let id = Bundle.main.bundleIdentifier,
            let url = Bundle.main.url(forResource: id + ".licenses", withExtension: "json", subdirectory: "Licenses") {
@@ -239,12 +249,14 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
             let epoch = ownerEpoch
             sdk?.stopScan()
             sdk?.disconnect()
+            opening = false
+            pendingOpen?.cancel()
             readyOwner = nil
             batteries.stop()
             pageActive = false
             candidates.removeAll()
             sdk = EvenDevicesG2SDK(namespace: "homie-g2", licenseBundle: bundle,
-                autoReconnect: false,
+                autoReconnect: true,
                 onEvent: { [weak self] event in
                     guard let self, self.ownerEpoch == epoch else { return }
                     self.handle(event)
@@ -252,15 +264,19 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
                 onEvenHubEvent: { [weak self] event in
                     guard let self, self.ownerEpoch == epoch else { return }
                     if event.phase == "active" {
-                        self.startupRetry = false
-                        self.needsRecovery = false
+                        self.opening = false
+                        guard self.wantsPage else { self.closePage(); return }
+                        guard !self.pageActive else { return }
+                        self.pendingOpen?.cancel()
+                        self.recovery.open()
                         self.lastHeartbeat = ProcessInfo.processInfo.systemUptime
                         self.pageActive = true
+                        if self.adjusting { return }
                         if self.quiet.active {
                             self.showQuiet()
                         } else if self.demo {
                             self.demo = false
-                            self.reader = AnswerReader("Tap once on your ring to advance to the next page. The text will stay still until you tap once more. Second page. Take your time reading this message. Tap the ring once more to reach the final page at any time. Tap the ring once to read from the beginning.")
+                            self.reader = ChatReader(turns: [Turn(question: "How do I scroll?", answer: "Slide down to read more and slide up to review older messages. Each swipe moves one page. At the beginning or end of the conversation the text stays still.")], bookmark: 0)
                             self.showAnswer()
                         } else {
                             self.renderScreen()
@@ -271,8 +287,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
                             if self.mic == .listening, self.holding,
                                let data = event.details["audioPcm"] as? Data {
                                 self.pcmBytes += data.count
-                                if self.gpt && self.pcmBytes <= 512000 { self.audio.append(data) }
-                                if !self.hasSignal { self.hasSignal = data.contains { $0 != 0 } }
+                                if self.recording.capture(data) { self.limitRecording() }
                             }
                             return
                         }
@@ -283,13 +298,9 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
                         self.checkIdle()
                     }
                     if ["closing", "closed", "failed"].contains(event.phase) {
-                        self.pageActive = false
-                        if event.phase == "failed", self.wantsPage, self.startupRetry {
-                            self.startupRetry = false
-                            self.scheduleOpening(after: 5)
-                        } else if event.phase == "failed", self.wantsPage, self.needsRecovery {
-                            self.recoverAfterResume()
-                        } else if event.phase != "failed" { self.wantsPage = false }
+                        self.opening = false
+                        if self.pageActive { self.pageActive = false }
+                        if event.phase != "closing" { self.retryOpening() }
                     }
                     self.append("EvenHub \(event.phase), heartbeat=\(event.heartbeatCount), event=\(event.event ?? "-"), failure=\(event.failure ?? "-")")
                 })
@@ -350,15 +361,15 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
             let pair = candidates[event.serialNumber]
             batteries.start(left: pair?[.left], right: pair?[.right])
             scanDetails.text = "Both temples authorized."
-            if openOnReady {
-                openOnReady = false
-                wantsPage = true
-                startupRetry = true
+            if wantsPage && !pageActive && !opening {
+                recovery.open()
                 scheduleOpening(after: 3)
             }
         } else if event.phase == .connecting ||
                     (event.serialNumber == readyOwner?.sn && event.sessionGeneration == readyOwner?.session &&
                      event.phase != .ready && event.failure != .busy) {
+            opening = false
+            pendingOpen?.cancel()
             readyOwner = nil
             batteries.stop()
             pageActive = false
@@ -367,15 +378,27 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
         append("G2 \(event.side?.rawValue ?? "pair") \(event.phase.rawValue), failure=\(event.failure?.rawValue ?? "-")")
     }
 
+    private func retryOpening() {
+        guard readyOwner != nil, !pageActive, !opening, wantsPage else { return }
+        if let delay = recovery.retryDelay() {
+            scheduleOpening(after: delay)
+        } else {
+            append("Could not reopen the display. Tap Reconnect.")
+        }
+    }
+
     private func scheduleOpening(after delay: TimeInterval) {
+        pendingOpen?.cancel()
         let epoch = ownerEpoch
         let session = readyOwner?.session
         let generation = pageGeneration
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+        let work = DispatchWorkItem { [weak self] in
             guard let self, self.ownerEpoch == epoch, self.readyOwner?.session == session,
                   self.pageGeneration == generation, self.wantsPage, !self.pageActive else { return }
             self.showText()
         }
+        pendingOpen = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     @objc private func scan() {
@@ -455,8 +478,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
         }
         if let pair = candidates[serial], let left = pair[.left], let right = pair[.right], left != right {
             scanDetails.text = "Both temples found. Tap Connect selected SN."
-            append("Both temples found. Tap Connect selected SN.")
-            endScan()
+            if reconnectOnLaunch { connectSelected() } else { endScan() }
         }
     }
 
@@ -478,7 +500,6 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
 
     @objc private func backgrounded() {
         backgroundSince = ProcessInfo.processInfo.systemUptime
-        needsRecovery = pageActive
         append("Background entered, page active=\(pageActive)")
     }
 
@@ -488,23 +509,28 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
         backgroundSince = nil
         checkIdle()
         append("Resumed after \(Int(ProcessInfo.processInfo.systemUptime - since))s")
-        recoverAfterResume()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
-            if self?.backgroundSince == nil { self?.needsRecovery = false }
+        guard wantsPage else { return }
+        if readyOwner != nil && !pageActive && !opening {
+            recovery.open()
+            scheduleOpening(after: 1)
+        }
+        // Give native reconnection and heartbeat callbacks time to catch up after suspension.
+        let epoch = ownerEpoch
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+            guard let self, self.ownerEpoch == epoch, self.backgroundSince == nil, self.wantsPage,
+                  self.mic == .idle, self.request == nil else { return }
+            if self.readyOwner == nil || (self.pageActive && self.now - (self.lastHeartbeat ?? 0) > 15) {
+                self.reconnect()
+            }
         }
     }
 
-    private func recoverAfterResume() {
-        guard UIApplication.shared.applicationState == .active, needsRecovery,
-              wantsPage, !pageActive, readyOwner != nil else { return }
-        needsRecovery = false
-        let generation = pageGeneration
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-            guard let self, self.wantsPage, self.pageGeneration == generation,
-                  UIApplication.shared.applicationState == .active else { return }
-            self.append("Reopening expired test page")
-            self.showText()
-        }
+    @objc private func reconnect() {
+        guard mic == .idle, request == nil else { append("Finish your question first."); return }
+        recovery.open()
+        reconnectOnLaunch = true
+        append("Reconnecting to G2…")
+        initializeSDK()
     }
 
     private func endMicTask() {
@@ -535,7 +561,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
         enableGPTMode()
         if pageActive { renderScreen() }
         else if readyOwner != nil { showText() }
-        else { openOnReady = true }
+        else { reconnect() }
     }
 
     private func enableGPTMode() {
@@ -686,7 +712,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
                 return matches
             }
         }
-        request = OpenAIClient.shared.request(audio: audio, history: chats.current?.turns ?? [], settings: inference,
+        request = OpenAIClient.shared.request(audio: recording.data, history: chats.current?.turns ?? [], settings: inference,
             lookup: lookup, searching: { [weak self] in
                 guard let self, self.micEpoch == epoch else { return }
                 self.append("Web search started")
@@ -706,7 +732,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
             self.append("GPT answer received, sources: " + String(answer.turn.sources?.count ?? 0))
             self.showAnswer()
         }
-        audio = Data()
+        recording = RingRecording()
     }
 
     private func persistChats() {
@@ -724,7 +750,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
             append("Home")
             enqueueScreen(chats.home())
         } else {
-            reader = chats.current?.reader ?? AnswerReader()
+            reader = chats.current?.reader ?? ChatReader()
             if reader.isEmpty { display("Hold to talk") } else { showAnswer() }
         }
     }
@@ -733,8 +759,9 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
         atHome = true
         resetReader()
         if mic != .idle {
+            reachedLimit = false
             submitOnStop = false
-            audio = Data()
+            recording = RingRecording()
             stopMic()
         } else if request != nil {
             micEpoch += 1
@@ -833,7 +860,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
     private func resetReader() {
         displayRevision += 1
         queuedText = nil
-        reader = AnswerReader()
+        reader = ChatReader()
     }
 
     private func showAnswer() {
@@ -844,6 +871,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
 
     private func handleGesture(_ action: String, source: String?) {
         if action == "foregroundExit" { stopMic(); return }
+        guard !adjusting else { return }
         let labels = ["click": "Tap", "doubleClick": "Double tap",
                       "scrollUp": "Swipe up", "scrollDown": "Swipe down",
                       "longPress": "Hold", "longPressRelease": "Release"]
@@ -883,8 +911,9 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
                 return
             }
             if !reader.isEmpty {
-                if reader.navigate(action), gpt {
-                    chats.bookmark(reader.page)
+                guard reader.navigate(action) else { return }
+                if gpt {
+                    chats.bookmark(reader.top)
                     persistChats()
                 }
                 showAnswer()
@@ -893,8 +922,13 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
             if gpt { renderScreen(); return }
         }
         if action == "longPressRelease" {
-            if holding { submitOnStop = gpt && source == "ring" }
-            stopMic()
+            guard source == "ring", holding || reachedLimit else { return }
+            submitOnStop = gpt
+            reachedLimit = false
+            if mic == .awaitingRelease {
+                mic = .idle
+                finishRecording()
+            } else { stopMic() }
             return
         }
         if action == "longPress", source == "ring", mic == .idle,
@@ -906,29 +940,39 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
                 resetReader()
             }
             micEpoch += 1
-            micTask = UIApplication.shared.beginBackgroundTask(withName: "Finish ring audio sample") { [weak self] in
-                self?.stopMic()
-                self?.endMicTask()
-            }
             let epoch = micEpoch
-            audio = Data()
+            micTask = UIApplication.shared.beginBackgroundTask(withName: "Finish ring question") { [weak self] in
+                guard let self, self.micEpoch == epoch else { return }
+                self.limitRecording()
+                self.endMicTask()
+            }
+            recording = RingRecording()
             submitOnStop = false
             holding = true
             pcmBytes = 0
-            hasSignal = false
+            reachedLimit = false
             displayRevision += 1
             mic = .starting
             queuedText = nil
-            DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
-                if self?.micEpoch == epoch { self?.stopMic() }
-            }
             controlMic(true)
         } else if mic == .idle && !gpt {
             display(title)
         }
     }
 
+    private func limitRecording() {
+        guard mic == .listening, holding else { return }
+        reachedLimit = gpt
+        stopMic()
+    }
+
     @objc private func stopMic() {
+        if mic == .awaitingRelease {
+            mic = .idle
+            reachedLimit = false
+            recording = RingRecording()
+            endMicTask()
+        }
         holding = false
         if mic == .listening {
             mic = .stopping
@@ -954,7 +998,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
                     self?.controlMic(enabled, retry: retry + 1)
                 }
             case .failure(let error):
-                self.audio = Data()
+                self.recording = RingRecording()
                 self.append("Microphone command failed: \(error)")
                 self.endMicTask()
                 self.mic = .idle
@@ -965,28 +1009,42 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
                 if self.holding {
                     self.append("G2 microphone enabled")
                     self.display("Listening")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(RingRecording.seconds - 10)) { [weak self] in
+                        guard let self, self.micEpoch == epoch, self.mic == .listening else { return }
+                        self.display("10 seconds left")
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(RingRecording.seconds)) { [weak self] in
+                        guard let self, self.micEpoch == epoch else { return }
+                        self.limitRecording()
+                    }
                 } else { self.stopMic() }
             case .success:
-                self.mic = .idle
-                if self.gpt {
-                    if self.submitOnStop && self.hasSignal && self.audio.count >= 6400 && self.audio.count == self.pcmBytes {
-                        self.submitQuestion()
-                    } else {
-                        self.audio = Data()
-                        self.endMicTask()
-                        if self.atHome { self.renderScreen() }
-                        else if self.reader.isEmpty { self.display(self.submitOnStop ? "No audio" : "Cancelled") }
-                        else { self.showAnswer() }
-                    }
-                    return
+                if self.reachedLimit {
+                    self.mic = .awaitingRelease
+                    self.display("Release to send")
+                } else {
+                    self.mic = .idle
+                    self.finishRecording()
                 }
-                self.endMicTask()
-                let seconds = Double(self.pcmBytes) / 32000
-                let summary = String(format: "%.1fs %dKB", seconds, self.pcmBytes / 1000)
-                self.append("Mic off. \(summary), \(self.pcmBytes) bytes, nonzero=\(self.hasSignal)")
-                self.display(self.pcmBytes == 0 ? "No audio" : summary)
             }
         }
+    }
+
+    private func finishRecording() {
+        if gpt && submitOnStop && recording.usable {
+            submitQuestion()
+            return
+        }
+        defer { recording = RingRecording() }
+        endMicTask()
+        if !gpt {
+            let seconds = Double(pcmBytes) / 32000
+            let summary = String(format: "%.1fs %dKB", seconds, pcmBytes / 1000)
+            append("Mic off. \(summary), \(pcmBytes) bytes, nonzero=\(recording.hasSignal)")
+            display(pcmBytes == 0 ? "No audio" : summary)
+        } else if atHome { renderScreen() }
+        else if reader.isEmpty { display(submitOnStop ? "No audio" : "Cancelled") }
+        else { showAnswer() }
     }
 
     private func display(_ title: String) {
@@ -1005,6 +1063,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
     }
 
     private func checkIdle() {
+        guard !adjusting else { return }
         if quiet.active {
             if pageActive && QuietClock.text(at: Date()) != clockShown { refreshClock() }
             return
@@ -1022,7 +1081,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
     }
 
     @objc private func refreshClock() {
-        guard quiet.active, pageActive else { return }
+        guard !adjusting, quiet.active, pageActive else { return }
         clockTimer?.cancel()
         let timer = DispatchWorkItem { [weak self] in self?.refreshClock() }
         clockTimer = timer
@@ -1040,8 +1099,64 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
         flushDisplay()
     }
 
+    @objc private func adjustPosition() {
+        guard mic == .idle, request == nil else { append("Finish your question first."); return }
+        guard pageActive else { append("Open on G2 before adjusting position."); return }
+        let controller = PositionController()
+        controller.position = position
+        adjusting = true
+        idleTimer?.cancel()
+        clockTimer?.cancel()
+        controller.onMove = { [weak self] position in
+            guard let self else { return }
+            self.position = position
+            position.save()
+            self.layoutPending = true
+            self.queuedText = nil
+            self.flushDisplay()
+        }
+        controller.onFinish = { [weak self] in
+            guard let self else { return }
+            self.adjusting = false
+            self.layoutPending = true
+            if self.quiet.active { self.showQuiet() } else { self.renderScreen() }
+        }
+        navigationController?.pushViewController(controller, animated: true)
+    }
+
+    private func rebuildDisplay(_ sdk: EvenDevicesG2SDK, retry: Int) {
+        let generation = pageGeneration
+        let preview = adjusting
+        let content = preview ? "\n\n          Position" : (quiet.active ? " " : lastScreen)
+        layoutPending = false
+        queuedText = nil
+        sendingText = true
+        sdk.executeEvenHubCommand(commandName: "rebuildPage", parameters: position.layout(content: content, preview: preview)) { [weak self] result in
+            guard let self, self.pageGeneration == generation else { return }
+            self.sendingText = false
+            if case .failure(let error) = result {
+                if retry < 6 {
+                    self.layoutPending = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                        guard self?.pageGeneration == generation else { return }
+                        self?.flushDisplay(retry: retry + 1)
+                    }
+                } else {
+                    self.append("Reopening to apply position: \(error)")
+                    do { try sdk.closeEvenHub() } catch { self.reconnect() }
+                }
+                return
+            }
+            self.clockShown = " "
+            self.batteryShown = " "
+            self.flushDisplay()
+        }
+    }
+
     private func flushDisplay(retry: Int = 0) {
         guard pageActive, !sendingText, let sdk else { return }
+        if layoutPending { rebuildDisplay(sdk, retry: retry); return }
+        guard !adjusting else { return }
         let indicator = queuedText == nil
         let clock = quiet.active ? QuietClock.text(at: Date()) : " "
         let levels = batteries.levels
@@ -1078,7 +1193,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
                         self.clockShown = text
                         self.append(text == " " ? "Quiet clock off" : "Quiet clock " + text)
                     } else { self.batteryShown = text }
-                } else if revision == self.displayRevision && !self.reader.isEmpty && text == self.reader.visible { self.append("Reader page " + self.reader.position) }
+                } else if revision == self.displayRevision && !self.reader.isEmpty && text == self.reader.visible { self.append("Chat line \(self.reader.top + 1)") }
                 else { self.append("Display updated") }
             }
             self.flushDisplay()
@@ -1090,7 +1205,8 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
             closePage()
         } else {
             quiet = QuietScreen()
-            showText()
+            recovery.open()
+            if readyOwner == nil { reconnect() } else { showText() }
         }
     }
 
@@ -1098,26 +1214,25 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
         guard let sdk, let session = readyOwner?.session else { append("Connect both temples first."); return }
         guard mic == .idle, request == nil else { return }
         guard !pageActive else { if !quiet.active { renderScreen() }; return }
-        wantsPage = true
-        let text: [String: Any] = ["containerId": 1, "containerName": "gesture",
-            "xPosition": 80, "yPosition": 48, "width": 416, "height": 192,
-            "content": " ", "isEventCapture": true]
-        let status: [String: Any] = ["containerId": 2, "containerName": "status",
-            "xPosition": 486, "yPosition": 0, "width": 90, "height": 40,
-            "content": " ", "isEventCapture": false]
-        let charge: [String: Any] = ["containerId": 3, "containerName": "charge",
-            "xPosition": 268, "yPosition": 0, "width": 214, "height": 40,
-            "content": " ", "isEventCapture": false]
-        sdk.executeEvenHubCommand(commandName: "createPage", parameters: ["textObjects": [text, status, charge]]) { [weak self] result in
-            guard let self, self.readyOwner?.session == session else { return }
-            if case .failure(let error) = result { self.append("Gesture page failed: \(error)") }
+        guard !opening else { return }
+        if !wantsPage { recovery.open() }
+        opening = true
+        let layout = position.layout(content: adjusting ? "\n\n          Position" : " ", preview: adjusting)
+        let epoch = ownerEpoch
+        sdk.executeEvenHubCommand(commandName: "createPage", parameters: layout) { [weak self] result in
+            guard let self, self.ownerEpoch == epoch, self.readyOwner?.session == session else { return }
+            if case .failure(let error) = result, self.opening {
+                self.opening = false
+                self.append("Display failed: \(error)")
+                self.retryOpening()
+            }
         }
     }
 
     @objc private func closePage() {
-        openOnReady = false
-        startupRetry = false
-        wantsPage = false
+        recovery.close()
+        pendingOpen?.cancel()
+        opening = false
         guard let sdk else { return }
         do { try sdk.closeEvenHub() }
         catch { append("Page shutdown rejected: \(error)") }
@@ -1139,9 +1254,9 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
 
     @objc private func disconnect() {
         reconnectOnLaunch = false
-        openOnReady = false
-        startupRetry = false
-        wantsPage = false
+        recovery.close()
+        pendingOpen?.cancel()
+        opening = false
         // Clear host state before callbacks from native cancellation can arrive.
         readyOwner = nil
         batteries.stop()
