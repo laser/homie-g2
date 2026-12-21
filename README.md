@@ -2,11 +2,15 @@
 
 <img src="HomieG2/Assets.xcassets/AppIcon.appiconset/HomieG2.png" width="104" alt="Homie G2 app icon">
 
-Hold the Even R1 ring to ask a question, release to send it, and read the answer on Even G2 glasses. Homie G2 is a personal iPhone app with saved conversations, optional web search, and a quiet clock. The iPhone sends audio directly to OpenAI. Once installed, it works over Wi-Fi or cellular without a Mac nearby.
+Hold the Even R1 ring to ask a question, release to send it, and read the answer on Even G2 glasses. With [**Location**](#find-nearby-places-and-identify-landmarks) enabled, Homie G2 can use your iPhone’s position and Apple Maps to find nearby businesses or help identify a landmark you describe.
 
-![Simulated view of Big Ben through Even G2 glasses. Hold the ring to ask “Who built Big Ben, and when?” Release to send, swipe down to read the next page, then double-tap to return Home.](docs/big-ben.gif)
+> “I’m looking west at a clock tower about 300 metres away. What’s it called, and who built it?”
 
-*Simulated glasses view over an AI-generated London scene. The green text uses Homie G2’s Home and answer formatting. The caption strip shows what you say and do. The wearer names the landmark aloud. The app has no camera input.*
+![Simulated Even G2 glasses overlooking Westminster. Both lenses show Checking map, then identify Elizabeth Tower and name its builders.](docs/big-ben.gif)
+
+*Simulated demo over an AI-generated London scene. The wearer supplies the direction and distance. The iPhone supplies the location. The green text in the lenses uses the app’s chat layout. The question and captions outside the glasses explain the demo.*
+
+Homie G2 saves chats on your iPhone and includes optional web search and a quiet clock. The iPhone sends your audio directly to OpenAI over Wi-Fi or cellular. Once installed, the app works without a Mac nearby.
 
 **Homie G2 is not on the App Store.** Build and sign it on a Mac with Xcode, then run it on your own iPhone. **Check your Even enterprise access first.** The app needs an Even license for your exact glasses serial number and iOS bundle ID. A clone alone cannot authorize the glasses.
 
@@ -18,7 +22,9 @@ The assistant can’t currently control a browser, sign in to websites, or take 
 
 ### Find nearby places and identify landmarks
 
-One **Location** setting covers both kinds of questions.
+In the demo, the wearer never says “London” or “Big Ben.” Homie G2 uses the iPhone’s position, the spoken direction and the estimated distance to search Apple Maps near the likely tower. Web search can then help answer follow-up questions such as [who built Elizabeth Tower](https://www.parliament.uk/about/living-heritage/building/palace/big-ben/building-clock-tower/building-elizabeth-tower/).
+
+The same **Location** setting works for nearby businesses and landmarks.
 
 - “What’s the name of the Turkish döner kebab restaurant near me on Lincoln?” The phone can look up your city and search Apple Maps for nearby businesses. Include any street or neighborhood clues you know.
 - “I’m looking east at a large gray building about three miles away. What could it be?” Include your compass direction and estimated distance so the phone can search that area. The glasses can’t see the building or tell which way you’re looking. Treat the answer as a possible match.
