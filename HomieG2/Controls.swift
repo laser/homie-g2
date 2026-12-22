@@ -1,5 +1,43 @@
 import Foundation
 
+struct InputLock {
+    enum Decision { case forward, ignore, wait, changed }
+    static let interval: TimeInterval = 1.2
+    private(set) var locked: Bool
+    private var firstPair: TimeInterval?
+    private var ignoreUntil: TimeInterval = 0
+
+    init(locked: Bool = false) { self.locked = locked }
+
+    mutating func cancelPending() { firstPair = nil }
+
+    mutating func toggle(at now: TimeInterval) {
+        cancelPending()
+        locked.toggle()
+        // Swallow trailing taps without starting the next gesture.
+        ignoreUntil = now + 0.35
+    }
+
+    mutating func finishPair() -> Bool {
+        defer { cancelPending() }
+        return firstPair != nil && !locked
+    }
+
+    mutating func handle(_ action: String, source: String?, at now: TimeInterval, idle: Bool) -> Decision {
+        guard now >= ignoreUntil else { return .ignore }
+        guard idle, action == "doubleClick", source == "ring" else {
+            cancelPending()
+            return locked ? .ignore : .forward
+        }
+        if let firstPair, now - firstPair <= Self.interval {
+            toggle(at: now)
+            return .changed
+        }
+        firstPair = now
+        return .wait
+    }
+}
+
 struct RingRecording {
     static let seconds = 90
     static let capacity = seconds * 32_000
@@ -42,14 +80,23 @@ struct DisplayPosition: Equatable {
         let text: [String: Any] = ["containerId": 1, "containerName": "gesture",
             "xPosition": x, "yPosition": y, "width": 416, "height": 192,
             "borderWidth": preview ? 2 : 0, "borderColor": 15,
-            "content": content, "isEventCapture": true]
+            "content": content, "isEventCapture": false]
         let status: [String: Any] = ["containerId": 2, "containerName": "status",
             "xPosition": 486, "yPosition": 0, "width": 90, "height": 40,
             "content": clock, "isEventCapture": false]
         let charge: [String: Any] = ["containerId": 3, "containerName": "charge",
             "xPosition": 268, "yPosition": 0, "width": 214, "height": 40,
             "content": battery, "isEventCapture": false]
-        return ["textObjects": [text, status, charge]]
+        // Always place the lock outside the movable reading area and fixed Quiet indicators.
+        let lock: [String: Any] = ["containerId": 4, "containerName": "lock",
+            "xPosition": 0, "yPosition": y >= 40 ? 0 : 248, "width": 120, "height": 40,
+            "content": " ", "isEventCapture": false]
+        // The glasses can bounce the capture box before iOS receives a swipe.
+        // Keep it empty even when locked so the ring can still unlock the page.
+        let input: [String: Any] = ["containerId": 5, "containerName": "input",
+            "xPosition": 128, "yPosition": y >= 40 ? 0 : 248, "width": 120, "height": 40,
+            "content": " ", "isEventCapture": true]
+        return ["textObjects": [text, status, charge, lock, input]]
     }
 }
 

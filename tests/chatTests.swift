@@ -77,21 +77,15 @@ import Foundation
         precondition(QuietClock.battery(left: nil, right: nil, ring: 88) == "R1 88%")
         print("Clock and optional battery formatting passed")
         var quiet = QuietScreen()
-        quiet.activity(at: 0)
-        precondition(!quiet.check(at: 59.99, busy: false))
-        quiet.activity(at: 50)
-        precondition(!quiet.check(at: 60, busy: false))
-        precondition(!quiet.check(at: 110, busy: true))
-        precondition(quiet.check(at: 110, busy: false))
-        for ignored in ["scrollDown", "scrollUp", "longPress", "longPressRelease"] {
-            precondition(!quiet.wake(ignored, at: 111) && quiet.active)
-        }
-        precondition(quiet.wake("click", at: 115) && !quiet.active)
-        precondition(!quiet.check(at: 174, busy: false))
+        precondition(!quiet.active && !quiet.wake("click"))
         quiet.enter()
-        precondition(quiet.wake("doubleClick", at: 175) && !quiet.active)
-        precondition(quiet.check(at: 235, busy: false))
-        print("Quiet timeout, manual entry, gesture filtering and wake passed")
+        for ignored in ["scrollDown", "scrollUp", "longPress", "longPressRelease"] {
+            precondition(!quiet.wake(ignored) && quiet.active)
+        }
+        precondition(quiet.wake("click") && !quiet.active)
+        quiet.enter()
+        precondition(quiet.wake("doubleClick") && !quiet.active)
+        print("Manual Quiet entry, gesture filtering and wake passed")
         print("Chat navigation, isolation, bookmarks and persistence passed")
     }
 }

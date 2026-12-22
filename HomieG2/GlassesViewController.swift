@@ -58,7 +58,10 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
     private var queuedText: String?
     private var sendingText = false
     private var quiet = QuietScreen()
-    private var idleTimer: DispatchWorkItem?
+    private var inputLock = InputLock(locked: UserDefaults.standard.bool(forKey: "inputsLocked"))
+    private var pendingPair: DispatchWorkItem?
+    private var lockShown = " "
+    private lazy var lockButton = button("Lock inputs", #selector(toggleInputLock))
     private var lastScreen = ""
     private var position = DisplayPosition.load()
     private var adjusting = false
@@ -76,11 +79,11 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
             displayButton.accessibilityHint = pageActive
                 ? "Stops Homie G2 on the glasses and keeps Bluetooth connected."
                 : "Shows Homie G2 on the glasses and enables ring controls."
-            idleTimer?.cancel()
+            cancelPair()
+            lockShown = " "
             clockTimer?.cancel()
             clockShown = " "
             batteryShown = " "
-            if pageActive && !quiet.active { noteActivity() }
             endMicTask()
             micEpoch += 1
             mic = .idle
@@ -175,8 +178,9 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
         actions.distribution = .fillEqually
         stack.addArrangedSubview(actions)
         let connectionActions = UIStackView(arrangedSubviews: [
-            button("Reconnect", #selector(reconnect)), button("Disconnect", #selector(disconnect))
+            lockButton, button("Reconnect", #selector(reconnect)), button("Disconnect", #selector(disconnect))
         ])
+        refreshLockButton()
         connectionActions.distribution = .fillEqually
         stack.addArrangedSubview(connectionActions)
         logs.isEditable = false
@@ -295,7 +299,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
                     }
                     if event.phase == "heartbeat" {
                         self.lastHeartbeat = self.now
-                        self.checkIdle()
+                        self.refreshQuietIfNeeded()
                     }
                     if ["closing", "closed", "failed"].contains(event.phase) {
                         self.opening = false
@@ -507,7 +511,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
         refreshLocation()
         guard let since = backgroundSince else { return }
         backgroundSince = nil
-        checkIdle()
+        refreshQuietIfNeeded()
         append("Resumed after \(Int(ProcessInfo.processInfo.systemUptime - since))s")
         guard wantsPage else { return }
         if readyOwner != nil && !pageActive && !opening {
@@ -541,6 +545,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
     }
 
     @objc private func toggleGPT() {
+        cancelPair()
         guard mic == .idle else { return }
         if gpt {
             clockTimer?.cancel()
@@ -818,7 +823,8 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
     }
 
     @objc private func chatMenu() {
-        guard !quiet.active else { append("Tap the ring to wake the display first."); return }
+        cancelPair()
+        guard !quiet.active else { append(inputLock.locked ? "Unlock inputs first." : "Tap the ring to wake the display first."); return }
         guard mic == .idle, request == nil else { append("Finish your question first."); return }
         let menu = UIAlertController(title: "Chats", message: gpt ? "Open on glasses" : "Enable GPT to open a chat.",
                                      preferredStyle: .actionSheet)
@@ -870,14 +876,58 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
     }
 
     private func handleGesture(_ action: String, source: String?) {
-        if action == "foregroundExit" { stopMic(); return }
+        if action == "foregroundExit" { cancelPair(); stopMic(); return }
         guard !adjusting else { return }
         let labels = ["click": "Tap", "doubleClick": "Double tap",
                       "scrollUp": "Swipe up", "scrollDown": "Swipe down",
                       "longPress": "Hold", "longPressRelease": "Release"]
         guard pageActive, let label = labels[action] else { return }
+        pendingPair?.cancel()
+        pendingPair = nil
+        switch inputLock.handle(action, source: source, at: now, idle: mic == .idle && request == nil) {
+        case .ignore: return
+        case .changed: inputLockChanged()
+        case .forward: performGesture(action, source: source, label: label)
+        case .wait:
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, self.inputLock.finishPair() else { return }
+                self.pendingPair = nil
+                self.performGesture(action, source: source, label: label)
+            }
+            pendingPair = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + InputLock.interval, execute: work)
+        }
+    }
+
+    private func cancelPair() {
+        pendingPair?.cancel()
+        pendingPair = nil
+        inputLock.cancelPending()
+    }
+
+    private func refreshLockButton() {
+        lockButton.setTitle(inputLock.locked ? "Unlock inputs" : "Lock inputs", for: .normal)
+        lockButton.accessibilityHint = "Double-tap the ring twice to lock or unlock."
+    }
+
+    @objc private func toggleInputLock() {
+        guard mic == .idle, request == nil else { append("Finish your question first."); return }
+        cancelPair()
+        inputLock.toggle(at: now)
+        inputLockChanged()
+    }
+
+    private func inputLockChanged() {
+        UserDefaults.standard.set(inputLock.locked, forKey: "inputsLocked")
+        refreshLockButton()
+        append(inputLock.locked ? "Inputs locked" : "Inputs unlocked")
+        flushDisplay()
+    }
+
+    private func performGesture(_ action: String, source: String?, label: String) {
+        guard pageActive, !adjusting, !inputLock.locked else { return }
         if quiet.active {
-            if quiet.wake(action, at: now) {
+            if quiet.wake(action) {
                 clockTimer?.cancel()
                 append("Quiet screen dismissed")
                 displayRevision += 1
@@ -885,7 +935,6 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
             }
             return
         }
-        noteActivity()
         gestureCount += 1
         let title = "\(label)  \(gestureCount)"
         append("Gesture \(title) from \(source ?? "unknown")")
@@ -1053,27 +1102,11 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
         enqueueScreen("\n\n" + pad + title)
     }
 
-    private func noteActivity() {
-        guard pageActive, !quiet.active else { return }
-        quiet.activity(at: now)
-        idleTimer?.cancel()
-        let timer = DispatchWorkItem { [weak self] in self?.checkIdle() }
-        idleTimer = timer
-        DispatchQueue.main.asyncAfter(deadline: .now() + QuietScreen.delay, execute: timer)
-    }
-
-    private func checkIdle() {
-        guard !adjusting else { return }
-        if quiet.active {
-            if pageActive && QuietClock.text(at: Date()) != clockShown { refreshClock() }
-            return
-        }
-        guard pageActive, quiet.check(at: now, busy: mic != .idle || request != nil) else { return }
-        showQuiet()
+    private func refreshQuietIfNeeded() {
+        if quiet.active, pageActive, QuietClock.text(at: Date()) != clockShown { refreshClock() }
     }
 
     private func showQuiet() {
-        idleTimer?.cancel()
         displayRevision += 1
         queuedText = " "
         append("Quiet screen")
@@ -1094,7 +1127,6 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
     private func enqueueScreen(_ text: String) {
         lastScreen = text
         guard !quiet.active else { return }
-        noteActivity()
         queuedText = text
         flushDisplay()
     }
@@ -1105,7 +1137,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
         let controller = PositionController()
         controller.position = position
         adjusting = true
-        idleTimer?.cancel()
+        cancelPair()
         clockTimer?.cancel()
         controller.onMove = { [weak self] position in
             guard let self else { return }
@@ -1147,6 +1179,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
                 }
                 return
             }
+            self.lockShown = " "
             self.clockShown = " "
             self.batteryShown = " "
             self.flushDisplay()
@@ -1161,15 +1194,21 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
         let clock = quiet.active ? QuietClock.text(at: Date()) : " "
         let levels = batteries.levels
         let battery = quiet.active ? QuietClock.battery(left: levels[.left], right: levels[.right], ring: levels[.ring]) : " "
-        let isClock = clockShown != clock
-        guard !indicator || isClock || batteryShown != battery else { return }
-        let text = queuedText ?? (isClock ? clock : battery)
+        let lock = inputLock.locked ? "Locked" : " "
+        let text: String
+        let id: Int
+        let name: String
+        if let queuedText { (id, name, text) = (1, "gesture", queuedText) }
+        else if lockShown != lock { (id, name, text) = (4, "lock", lock) }
+        else if clockShown != clock { (id, name, text) = (2, "status", clock) }
+        else if batteryShown != battery { (id, name, text) = (3, "charge", battery) }
+        else { return }
         let generation = pageGeneration
         let revision = displayRevision
         queuedText = nil
         sendingText = true
         sdk.executeEvenHubCommand(commandName: "updateText", parameters: [
-            "containerId": indicator ? (isClock ? 2 : 3) : 1, "containerName": indicator ? (isClock ? "status" : "charge") : "gesture", "content": text
+            "containerId": id, "containerName": name, "content": text
         ]) { [weak self] result in
             guard let self, self.pageGeneration == generation else { return }
             self.sendingText = false
@@ -1189,7 +1228,8 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
                 if indicator && self.queuedText == nil { return }
             case .success:
                 if indicator {
-                    if isClock {
+                    if id == 4 { self.lockShown = text }
+                    else if id == 2 {
                         self.clockShown = text
                         self.append(text == " " ? "Quiet clock off" : "Quiet clock " + text)
                     } else { self.batteryShown = text }
@@ -1230,6 +1270,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
     }
 
     @objc private func closePage() {
+        cancelPair()
         recovery.close()
         pendingOpen?.cancel()
         opening = false
@@ -1253,6 +1294,7 @@ final class GlassesViewController: UIViewController, UIDocumentPickerDelegate, C
 
 
     @objc private func disconnect() {
+        cancelPair()
         reconnectOnLaunch = false
         recovery.close()
         pendingOpen?.cancel()

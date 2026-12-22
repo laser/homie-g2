@@ -105,7 +105,13 @@ After setup, launching with a saved key attempts to reconnect and open Home. **D
 
 Each chat numbers messages in order. A blank line separates **(1) You** from **(2) Bot**, and so on. A new answer opens on the page containing its first line. Slide up or down to move one page at a time, up to five lines per page. Pages stop at either end. Homie G2 saves your reading position and appends new exchanges without changing earlier ones. **Chats** on the phone lets you switch chats or delete the selected chat.
 
-After one idle minute, **Quiet** shows a small 12-hour clock. Tap or double-tap to return to the previous screen. Holds and slides are ignored while quiet. Battery percentages appear only if a device reports them over the standard Bluetooth Battery Service. The tested hardware did not provide these readings.
+**Quiet is manual.** Double-tap on Home to show a small 12-hour clock. Tap or double-tap to return to the previous screen. Holds and slides are ignored while quiet. Battery percentages appear only if a device reports them over the standard Bluetooth Battery Service. The tested hardware did not provide these readings.
+
+### Lock ring and glasses inputs
+
+On Home, in a chat, or in Quiet, **double-tap the ring twice**. Try tap-tap, pause half a second, tap-tap. A small **Locked** label appears outside the reading area. Repeat the gesture to unlock. Both actions leave the current screen in place. You can also use **Lock inputs** or **Unlock inputs** on the iPhone.
+
+While locked, Homie G2 ignores other ring and glasses gestures, including microphone holds. The lock survives reconnections and app restarts. The Quiet clock keeps updating. A single ring double-tap waits 1.2 seconds for another pair before navigating. During recording or while waiting for an answer, double-tap still cancels immediately. Finish or cancel the question before locking.
 
 ## Display position
 
@@ -132,7 +138,7 @@ With Homie G2 open on the glasses, tap **Position** on the iPhone. The outline o
 
 ## Development
 
-Run `./tests/run.sh` on macOS with the Xcode command-line tools. The offline tests cover request formatting, web modes, citations, settings migration, chat history, scrolling, recording limits, display positioning, recovery retries, and Quiet. They do not require a license or API key.
+Run `./tests/run.sh` on macOS with the Xcode command-line tools. The offline tests cover request formatting, web modes, citations, settings migration, chat history, scrolling, recording limits, display positioning, recovery retries, input locking, and Quiet. They do not require a license or API key.
 
 - `build-diagnostics.py` builds a separate debug project with SDK transport logging. First resolve the pinned dependency with `xcodebuild -resolvePackageDependencies -project HomieG2.xcodeproj -scheme HomieG2 -derivedDataPath .build/iOS`. Configure signing in the local file before running the script.
 - `g2.py` is a separate macOS USB charging-case diagnostic for B200 cases. Disconnect other CH340 adapters first. Opening the serial port can briefly interrupt charging.

@@ -128,25 +128,12 @@ extension Chats {
 
 struct QuietScreen {
     private(set) var active = false
-    private(set) var deadline: TimeInterval = 0
-    static let delay: TimeInterval = 60
-
-    mutating func activity(at now: TimeInterval) {
-        deadline = now + Self.delay
-    }
 
     mutating func enter() { active = true }
 
-    mutating func check(at now: TimeInterval, busy: Bool) -> Bool {
-        guard !active, !busy, now >= deadline else { return false }
-        enter()
-        return true
-    }
-
-    mutating func wake(_ action: String, at now: TimeInterval) -> Bool {
+    mutating func wake(_ action: String) -> Bool {
         guard active, action == "click" || action == "doubleClick" else { return false }
         active = false
-        activity(at: now)
         return true
     }
 }
